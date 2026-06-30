@@ -1,5 +1,4 @@
-﻿version: '3'
-services:
+﻿services:
   db:
     image: postgres:14
     environment:
@@ -17,6 +16,12 @@ services:
     networks:
       - app-network
     restart: always
+    ports: []   # отключаем внешний доступ
+
+  web:
+    # Отключаем базовый сервис web в prod-окружении
+    restart: "no"
+    command: ["echo", "disabled"]
 
   web-blue:
     build: .
@@ -27,6 +32,7 @@ services:
     networks:
       - app-network
     restart: always
+    # ports не публикуем, только внутренний доступ
 
   web-green:
     build: .
