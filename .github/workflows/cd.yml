@@ -1,0 +1,49 @@
+﻿name: CD Pipeline
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+
+jobs:
+  deploy-dev:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Deploy to Dev (local)
+        run: |
+          docker-compose -f docker-compose.yml -f docker-compose.override.yml up -d --build
+
+  deploy-prod:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Blue-Green Deploy
+        run: |
+          # Определяем текущий активный цвет
+          CURRENT=$(grep -oP 'server web-\K\w+(?=:5000)' nginx.conf || echo "blue")
+          if [ "$CURRENT" == "blue" ]; then NEW="green"; else NEW="blue"; fi
+          echo "Current: $CURRENT, New: $NEW"
+
+          # Сборка нового образа
+          docker-compose -f docker-compose.yml -f docker-compose.prod.yml build web-$NEW
+
+          # Запуск нового контейнера
+          docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d web-$NEW
+
+          # Ожидание запуска
+          sleep 10
+
+          # Переключение nginx
+          sed -i "s/server web-$CURRENT:5000/server web-$NEW:5000/g" nginx.conf
+          docker-compose -f docker-compose.yml -f docker-compose.prod.yml exec nginx nginx -s reload
+
+          # Остановка старого
+          docker-compose -f docker-compose.yml -f docker-compose.prod.yml stop web-$CURRENT
+
+          echo "Активен $NEW"
